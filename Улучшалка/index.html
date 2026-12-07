@@ -62,6 +62,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr);
 .modes button{flex:1;border:0;background:none;color:var(--muted);padding:10px 8px;border-radius:999px;font-weight:700;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
 .modes button:hover{color:var(--text)}
 .modes button.on{background:var(--accent);color:#fff}
+.modes.off{opacity:.4;pointer-events:none}
 .modes.small{padding:3px;max-width:260px;margin:8px auto 0}
 .modes.small button{padding:7px 10px;font-size:14px;font-weight:600}
 .modes.small button.on{background:var(--card);color:var(--text);box-shadow:0 0 0 1px var(--accent) inset}
@@ -212,7 +213,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr);
    <div class="modes" id="kind"><button data-v="anime" class="on">Рисунок, арт</button><button data-v="photo">Живое фото</button></div>
    <div class="modes small" id="look" hidden><button data-v="nomos" class="on">Резче</button><button data-v="x4plus">Мягче</button></div>
    <div class="label">Во сколько раз увеличить разрешение</div>
-   <div class="modes" id="scale"><button data-v="2" class="on">В 2 раза</button><button data-v="4">В 4 раза</button></div>
+   <div class="modes" id="scale"><button data-v="2" class="on">В 2 раза</button><button data-v="4">В 4 раза</button><button data-v="1">Не увеличивать</button></div>
    <p class="dims" id="dims"></p>
    <p class="hint center" id="hint" style="font-size:12px"></p>
    <button class="cta" id="go" disabled>Улучшить</button>
@@ -221,6 +222,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr);
   <div class="info"><button type="button">Как пользоваться<i>i</i></button><div class="pop"><ol>
    <li>Выбери настройки и нажми «Улучшить».</li>
    <li>Хочешь сравнить с другими настройками? Дождись окончания процесса, выбери новые настройки и снова нажми «Улучшить». Все варианты будут под изображением — между ними можно переключаться.</li>
+   <li>Нужно только убрать фон, без увеличения? Поставь галочку «Убрать фон», выбери «Не увеличивать» и нажми «Убрать фон».</li>
    <li>Если улучшать несколько изображений одновременно, они улучшаются в порядке очереди.</li>
    <li>Выбери понравившийся вариант и нажми «Сохранить». Папку для сохранения можно изменить в настройках (⚙ вверху).</li></ol></div></div>
  </div>
@@ -289,11 +291,12 @@ const val=id=>$(id).querySelector('.on').dataset.v;
 const setv=(id,v)=>[...$(id).children].forEach(x=>x.classList.toggle('on',x.dataset.v===v));
 const model=()=>val('kind')==='anime'?'anime':val('look');
 const bgk=(it=cur)=>!$('nobg').checked?'0':it&&it.maskVer?'1.'+it.maskVer:'1';
-const key=(it=cur)=>model()+'|'+val('scale')+'|'+bgk(it);
+const key=(it=cur)=>(val('scale')==='1'?'cut':model())+'|'+val('scale')+'|'+bgk(it);  /* «Не увеличивать»: only the background away, no net to choose */
 const NAME={anime:'Рисунок',nomos:'Фото резче',x4plus:'Фото мягче'};
-const label=k=>{const[m,s,b='0']=k.split('|');return NAME[m]+' ×'+s+(b==='0'?'':' без фона'+(b.includes('.')?' ✎'+b.split('.')[1]:''))};
-const hint=()=>{$('look').hidden=val('kind')!=='photo';$('hint').textContent=val('kind')==='anime'?'Для рисунков, аниме и арта с чёткими линиями.':val('look')==='nomos'?'Больше мелких деталей и чёткости.':'Естественнее — для лиц и кожи.'};
-function useKey(k){const[m,s,b]=k.split('|');setv('kind',m==='anime'?'anime':'photo');if(m!=='anime')setv('look',m);setv('scale',s);$('nobg').checked=!!b&&b!=='0';$('tools').hidden=!$('nobg').checked;hint()}
+const label=k=>{const[m,s,b='0']=k.split('|'),e=b.includes('.')?' ✎'+b.split('.')[1]:'';return m==='cut'?'Только без фона'+e:NAME[m]+' ×'+s+(b==='0'?'':' без фона'+e)};
+const hint=()=>{$('look').hidden=val('kind')!=='photo';const one=val('scale')==='1';$('kind').classList.toggle('off',one);$('look').classList.toggle('off',one);
+ $('hint').textContent=one?($('nobg').checked?'Фон уберётся, размер останется прежним. Получится PNG с прозрачным фоном.':'Без увеличения можно только убрать фон — поставь галочку «Убрать фон» выше.'):val('kind')==='anime'?'Для рисунков, аниме и арта с чёткими линиями.':val('look')==='nomos'?'Больше мелких деталей и чёткости.':'Естественнее — для лиц и кожи.'};
+function useKey(k){const[m,s,b]=k.split('|');if(m!=='cut'){setv('kind',m==='anime'?'anime':'photo');if(m!=='anime')setv('look',m)}setv('scale',s);$('nobg').checked=!!b&&b!=='0';$('tools').hidden=!$('nobg').checked;hint()}
 /* a setting changed: if that variant is ready it is shown; otherwise «Улучшить» makes it */
 ['kind','look','scale'].forEach(id=>$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;setv(id,b.dataset.v);hint();
  if(cur&&cur.vars[key()])cur.key=key();render()});
@@ -317,7 +320,7 @@ function enqueue(it,k){if(busyWith(it,k))return;let mask=null;
  /* «Убрать фон» with the mask on screen (fixed with the brush or not): a copy goes with this variant; later strokes make the next one */
  if(k.split('|')[2]!=='0'&&it.mask){mask=document.createElement('canvas');mask.width=it.mask.width;mask.height=it.mask.height;const x=mask.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,mask.width,mask.height);x.drawImage(it.mask,0,0);it.dirty=false}
  let before=null;  /* «Было» for this variant: the picture already without the background, as it was cut */
- if(mask&&it.img){const W=it.mask.width,H=it.mask.height,c=cv(W,H),y=c.getContext('2d');y.filter=soft()?`blur(${soft()}px)`:'none';y.drawImage(it.mask,0,0);y.filter='none';
+ if(mask&&it.img&&k.split('|')[1]!=='1'){const W=it.mask.width,H=it.mask.height,c=cv(W,H),y=c.getContext('2d');y.filter=soft()?`blur(${soft()}px)`:'none';y.drawImage(it.mask,0,0);y.filter='none';
   y.globalCompositeOperation='source-in';y.drawImage(it.img,0,0,W,H);before=new Promise(r=>c.toBlob(b=>r(b?URL.createObjectURL(b):null),'image/png'))}
  queue.push({it,k,mask,before,soft:soft()});if(it.st!=='work')it.st=Object.keys(it.vars).length?'done':'wait';run()}
 const curNew=()=>cur&&Object.keys(cur.vars).length&&!cur.vars[key()]&&!busyWith(cur,key());
@@ -333,7 +336,7 @@ async function run(){if(running)return;running=true;
   const[m,scale,bg]=k.split('|'),id=Math.random().toString(36).slice(2);it.job={k,pct:0};it.st='work';render();
   const poll=setInterval(async()=>{try{const p=await(await fetch('/progress?id='+id)).json();if(p.total&&it.job){it.job.pct=Math.max(1,Math.round(p.done/p.total*100));progress(it)}}catch(e){}},500);
   try{let mid='';if(mask){const b=await new Promise(r=>mask.toBlob(r,'image/png'));mid=(await(await fetch('/maskup',{method:'POST',body:b})).json()).id}
-   const r=await fetch(`/up?kind=${m}&scale=${scale}&bg=${bg}&mask=${mid}&soft=${bg!=='0'?sf:0}&id=${id}&name=${encodeURIComponent(it.f.name)}`,{method:'POST',body:it.f});
+   const r=await fetch(`/up?kind=${m==='cut'?'anime':m}&scale=${scale}&bg=${bg}&mask=${mid}&soft=${bg!=='0'?sf:0}&id=${id}&name=${encodeURIComponent(it.f.name)}`,{method:'POST',body:it.f});
    if(!r.ok)throw new Error(await r.text());const inf=JSON.parse(decodeURIComponent(r.headers.get('X-Info')));
    it.vars[k]={out:URL.createObjectURL(await r.blob()),path:inf.path,w:inf.w,h:inf.h,secs:inf.secs,scale:+scale,bg:bg!=='0',before:before&&await before};
    if(!items.includes(it))forget([inf.path]);
@@ -367,11 +370,11 @@ function progress(it){if(it!==cur||!it.job)return;$('ot').textContent=`Дела�
  const b=$('ob');b.classList.toggle('wait',!it.job.pct);b.firstChild.style.width=it.job.pct?it.job.pct+'%':'';stripBar(it)}
 function render(){
  const has=items.length;$('drop').classList.toggle('small',has>0);
- const fresh=items.filter(i=>!Object.keys(i.vars).length&&!i.job&&!queue.some(q=>q.it===i)).length;$('go').disabled=!fresh&&!curNew();
+ const fresh=items.filter(i=>!Object.keys(i.vars).length&&!i.job&&!queue.some(q=>q.it===i)).length;$('go').disabled=!fresh&&!curNew()||val('scale')==='1'&&!$('nobg').checked;
  if(cur&&$('nobg').checked&&!cur.mask&&!cur.maskBusy&&!cur.maskErr)loadMask(cur);
- $('go').textContent=fresh>1?`Улучшить ${fresh} ${fresh%10>=2&&fresh%10<=4&&(fresh%100<10||fresh%100>=20)?'изображения':'изображений'}`:'Улучшить';
+ $('go').textContent=val('scale')==='1'?(fresh>1?`Убрать фон у ${fresh} ${fresh%10===1&&fresh%100!==11?'изображения':'изображений'}`:'Убрать фон'):fresh>1?`Улучшить ${fresh} ${fresh%10>=2&&fresh%10<=4&&(fresh%100<10||fresh%100>=20)?'изображения':'изображений'}`:'Улучшить';
  if(cur&&!items.includes(cur))cur=null;
- {const k=+val('scale');$('dims').textContent=cur&&cur.nw?`${cur.nw}×${cur.nh} → ${cur.nw*k}×${cur.nh*k}`:''}
+ {const k=+val('scale');$('dims').textContent=cur&&cur.nw?(k===1?`${cur.nw}×${cur.nh} — размер не меняется`:`${cur.nw}×${cur.nh} → ${cur.nw*k}×${cur.nh*k}`):''}
  $('empty').hidden=!!cur;$('vt').hidden=$('stage').hidden=!cur;
  if(cur){
   $('vn').textContent=cur.f.name;[...$('mode').children].forEach(x=>x.classList.toggle('on',x.dataset.v===mode));
@@ -405,7 +408,7 @@ function render(){
   const v=it.vars[it.key];d.innerHTML=`<img alt=""><button class="x" title="Убрать">${svg('x')}</button>`;
   const im=d.querySelector('img');im.src=it.url;d.title=it.f.name;
   if(v){im.draggable=true;im.title='Перетащи в папку или в другую программу';
-   im.ondragstart=e=>{e.dataTransfer.setData('DownloadURL',`image/png:${it.f.name.replace(/\.[^.]+$/,'')} ×${v.scale}${v.bg?' без фона':''}.png:${location.origin}/t/${v.path.split(/[\\/]/).pop()}`)}}
+   im.ondragstart=e=>{e.dataTransfer.setData('DownloadURL',`image/png:${it.f.name.replace(/\.[^.]+$/,'')}${v.scale>1?' ×'+v.scale:''}${v.bg?' без фона':''}.png:${location.origin}/t/${v.path.split(/[\\/]/).pop()}`)}}
   const b=document.createElement('span');
   if(it.job){b.className='b';b.textContent=it.job.pct?it.job.pct+'%':'…'}
   else if(queue.some(q=>q.it===it)){b.className='b';b.textContent='ждёт'}
@@ -420,7 +423,7 @@ function render(){
 function stripBar(it){if(it.pbEl)it.pbEl.style.width=(it.job&&it.job.pct||0)+'%';const b=it.pbEl&&it.pbEl.parentNode.previousElementSibling;if(b&&b.classList.contains('b')&&it.job)b.textContent=it.job.pct?it.job.pct+'%':'…'}
 /* «Убрать фон»: the net makes the mask at once; it is kept as a canvas whose alpha is the mask.
    While fixing (it.editing) the removed part stays faintly visible, tinted red; «Применить» shows it clean */
-$('nobg').onchange=()=>{const on=$('nobg').checked;$('tools').hidden=!on;
+$('nobg').onchange=()=>{const on=$('nobg').checked;$('tools').hidden=!on;hint();
  if(!on&&cur&&cur.vars[key()])cur.key=key();render()};
 const toAlpha=bm=>{const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d');x.drawImage(bm,0,0);
  const d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){p[i+3]=p[i];p[i]=p[i+1]=p[i+2]=255}x.putImageData(d,0,0);return c};

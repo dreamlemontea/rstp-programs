@@ -222,11 +222,78 @@ def bg_mask(im):
     return Image.fromarray((y * 255).round().astype(np.uint8)).resize(im.size, Image.LANCZOS)
 
 
+def _islands(b):
+    """The separate pieces of b (touching by a side or a corner = one piece), found by runs in rows (fast, pure numpy).
+    -> the runs (row, start, end not included) and each run's piece."""
+    d = np.diff(np.pad(b, ((0, 0), (1, 1))).astype(np.int8), axis=1)
+    r, s = np.nonzero(d == 1)
+    e = np.nonzero(d == -1)[1]
+    W = b.shape[1] + 2
+    gs, ge = r * W + s, r * W + e
+    lo = np.searchsorted(ge, gs - W, "left")  # runs of the row above that end at or after this start
+    hi = np.searchsorted(gs, ge - W, "right")  # ...and start at or before this end
+    cnt = np.maximum(hi - lo, 0)
+    j = np.repeat(np.arange(len(s)), cnt)
+    i = np.repeat(lo, cnt) + (np.arange(cnt.sum()) - np.repeat(np.cumsum(cnt) - cnt, cnt))
+    lab = np.arange(len(s))
+    while True:  # join: the smaller root wins, then the paths are made short
+        pi, pj = lab[i], lab[j]
+        nz = pi != pj
+        if not nz.any():
+            break
+        np.minimum.at(lab, np.maximum(pi, pj)[nz], np.minimum(pi, pj)[nz])
+        while True:
+            nl = lab[lab]
+            if (nl == lab).all():
+                break
+            lab = nl
+    return r, s, e, lab
+
+
+def _paint(shape, r, s, e):
+    h, w = shape
+    f = np.zeros(h * w + 1, np.int32)
+    np.add.at(f, r * w + s, 1)
+    np.add.at(f, r * w + e, -1)
+    return np.cumsum(f)[:-1].reshape(h, w) > 0
+
+
+def clean_alpha(a, near=3, keep=0.002, weak=16):
+    """After the background is taken away the net leaves «dust»: almost clear dots and tiny islands all over.
+    Unseen in the window, but a white outline around the cut-out (the anime-battle template) makes them white dots.
+    Kept: the parts of the subject (pieces with alpha > weak, ≥ keep of the biggest, e.g. a sword standing apart)
+    and their soft edge: what is within `near` px of them AND joined to them. Everything else gets alpha 0.
+    a: uint8 array h×w; a new one is returned. Pure numpy (the program has no scipy)."""
+    if not (a > weak).any():
+        return np.zeros_like(a)
+    r, s, e, lab = _islands(a > weak)
+    area = np.bincount(lab, weights=e - s)
+    ok = area[lab] >= keep * area.max()
+    core = _paint(a.shape, r[ok], s[ok], e[ok])
+    m = core
+    for ax in (0, 1):  # «near» px around them (a square)
+        g = m.copy()
+        for k in range(1, near + 1):
+            if ax == 0:
+                g[k:] |= m[:-k]
+                g[:-k] |= m[k:]
+            else:
+                g[:, k:] |= m[:, :-k]
+                g[:, :-k] |= m[:, k:]
+        m = g
+    r, s, e, lab = _islands(m & (a > 0))  # the faint pieces near the subject but not joined to it go too
+    P = np.concatenate([[0], np.cumsum(core.ravel())])
+    w = a.shape[1]
+    has = np.bincount(lab, weights=P[r * w + e] - P[r * w + s]) > 0
+    return np.where(_paint(a.shape, r[has[lab]], s[has[lab]], e[has[lab]]), a, 0).astype(np.uint8)
+
+
 def mask_png(data):
     """«Убрать фон» ticked: the mask at once, for the preview and the brush (at most 2048 px on the long side)."""
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
     with bglock:
         m = bg_mask(im)
+    m = Image.fromarray(clean_alpha(np.asarray(m)))  # the preview without the dust too
     m.thumbnail((2048, 2048), Image.LANCZOS)
     buf = io.BytesIO()
     m.save(buf, "PNG")
@@ -245,15 +312,19 @@ def improve(data, name, kind, scale, job=None, nobg=False, mask=None, soft=0):
     if mask is not None and soft > 0:
         from PIL import ImageFilter
         mask = mask.filter(ImageFilter.GaussianBlur(soft * max(w, h) / min(2048, max(w, h))))
-    # ×2: the net works on a half-size copy (4 × 0.5 = 2); too big a result is made smaller first
-    k = 0.5 if scale == 2 else 1.0
-    k = min(k, MAXSIDE / (4 * max(w, h)))
-    if k < 1:
-        im = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
-    with lock:
-        big = x4(net(kind), im, job=job)
-    if mask is not None:
-        big.putalpha(mask.resize(big.size, Image.LANCZOS))
+    if scale == 1:  # «Не увеличивать»: only the background taken away, the picture as it was
+        big = im
+    else:
+        # ×2: the net works on a half-size copy (4 × 0.5 = 2); too big a result is made smaller first
+        k = 0.5 if scale == 2 else 1.0
+        k = min(k, MAXSIDE / (4 * max(w, h)))
+        if k < 1:
+            im = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+        with lock:
+            big = x4(net(kind), im, job=job)
+    if mask is not None:  # the dust is cleaned last, at the result's own size (3 px of the picture as it was)
+        a = np.asarray(mask.resize(big.size, Image.LANCZOS))
+        big.putalpha(Image.fromarray(clean_alpha(a, near=max(3, round(3 * big.width / w)))))
     os.makedirs(TMP, exist_ok=True)
     buf = io.BytesIO()
     big.save(buf, "PNG")
@@ -271,7 +342,7 @@ def save(tmp, name, scale, nobg=False):
     """«Сохранить»: the chosen variant goes to the chosen folder (default Downloads) under the picture's own name."""
     os.makedirs(out_dir(), exist_ok=True)
     base = re.sub(r"[^\w .()-]", "_", os.path.splitext(name)[0])[:80] or "image"
-    base += f" ×{scale}" + (" без фона" if nobg else "")
+    base += (f" ×{scale}" if scale > 1 else "") + (" без фона" if nobg else "")
     path, n = os.path.join(out_dir(), f"{base}.png"), 1
     while os.path.exists(path):
         n += 1
@@ -448,7 +519,7 @@ class H(BaseHTTPRequestHandler):
         mask = in_tmp(os.path.join(TMP, q.get("mask", [""])[0])) if q.get("mask") else None
         soft = float(q.get("soft", ["0"])[0] or 0)
         try:
-            if kind not in MODELS or scale not in (2, 4):
+            if kind not in MODELS or scale not in (1, 2, 4) or (scale == 1 and not nobg):
                 raise ValueError("bad options")
             data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             t = time.time()
