@@ -62,6 +62,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr);
 .modes button{flex:1;border:0;background:none;color:var(--muted);padding:10px 8px;border-radius:999px;font-weight:700;cursor:pointer;transition:background .15s,color .15s;white-space:nowrap}
 .modes button:hover{color:var(--text)}
 .modes button.on{background:var(--accent);color:#fff}
+.modes button.cut{flex:0 0 auto;padding:6px 18px;display:flex;align-items:center}
+.modes button.cut svg{width:22px;height:22px}
 .modes.off{opacity:.4;pointer-events:none}
 .modes.small{padding:3px;max-width:260px;margin:8px auto 0}
 .modes.small button{padding:7px 10px;font-size:14px;font-weight:600}
@@ -213,7 +215,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr);
    <div class="modes" id="kind"><button data-v="anime" class="on">Рисунок, арт</button><button data-v="photo">Живое фото</button></div>
    <div class="modes small" id="look" hidden><button data-v="nomos" class="on">Резче</button><button data-v="x4plus">Мягче</button></div>
    <div class="label">Во сколько раз увеличить разрешение</div>
-   <div class="modes" id="scale"><button data-v="2" class="on">В 2 раза</button><button data-v="4">В 4 раза</button><button data-v="1">Не увеличивать</button></div>
+   <div class="modes" id="scale"><button data-v="2" class="on">В 2 раза</button><button data-v="4">В 4 раза</button><button data-v="1" class="cut" title="Только убрать фон, без увеличения" aria-label="Только убрать фон, без увеличения"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.6 7.6 20 17.5M8.6 16.4 20 6.5"/><path d="M12.3 12h.01"/></svg></button></div>
    <p class="dims" id="dims"></p>
    <p class="hint center" id="hint" style="font-size:12px"></p>
    <button class="cta" id="go" disabled>Улучшить</button>
@@ -222,7 +224,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:330px minmax(0,1fr);
   <div class="info"><button type="button">Как пользоваться<i>i</i></button><div class="pop"><ol>
    <li>Выбери настройки и нажми «Улучшить».</li>
    <li>Хочешь сравнить с другими настройками? Дождись окончания процесса, выбери новые настройки и снова нажми «Улучшить». Все варианты будут под изображением — между ними можно переключаться.</li>
-   <li>Нужно только убрать фон, без увеличения? Поставь галочку «Убрать фон», выбери «Не увеличивать» и нажми «Убрать фон».</li>
+   <li>Нужно только убрать фон, без увеличения? Поставь галочку «Убрать фон», нажми ножницы рядом с «В 4 раза» и нажми «Убрать фон».</li>
    <li>Если улучшать несколько изображений одновременно, они улучшаются в порядке очереди.</li>
    <li>Выбери понравившийся вариант и нажми «Сохранить». Папку для сохранения можно изменить в настройках (⚙ вверху).</li></ol></div></div>
  </div>
@@ -291,7 +293,7 @@ const val=id=>$(id).querySelector('.on').dataset.v;
 const setv=(id,v)=>[...$(id).children].forEach(x=>x.classList.toggle('on',x.dataset.v===v));
 const model=()=>val('kind')==='anime'?'anime':val('look');
 const bgk=(it=cur)=>!$('nobg').checked?'0':it&&it.maskVer?'1.'+it.maskVer:'1';
-const key=(it=cur)=>(val('scale')==='1'?'cut':model())+'|'+val('scale')+'|'+bgk(it);  /* «Не увеличивать»: only the background away, no net to choose */
+const key=(it=cur)=>(val('scale')==='1'?'cut':model())+'|'+val('scale')+'|'+bgk(it);  /* the scissors (×1): only the background away, no net to choose */
 const NAME={anime:'Рисунок',nomos:'Фото резче',x4plus:'Фото мягче'};
 const label=k=>{const[m,s,b='0']=k.split('|'),e=b.includes('.')?' ✎'+b.split('.')[1]:'';return m==='cut'?'Только без фона'+e:NAME[m]+' ×'+s+(b==='0'?'':' без фона'+e)};
 const hint=()=>{$('look').hidden=val('kind')!=='photo';const one=val('scale')==='1';$('kind').classList.toggle('off',one);$('look').classList.toggle('off',one);

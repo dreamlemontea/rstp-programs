@@ -191,7 +191,7 @@ def select(pid, x, y, w, h, data=None):
     """A click at (x, y) (0..1) -> the mask of the thing there, w×h. The picture is sent once, then only clicks."""
     with bglock:
         if data:
-            im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+            im = opened(data)[0]
             k = 1024 / max(im.size)
             im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.BILINEAR)
             emb = onnx("sam-enc", SAM_ENC).run(None, {"input_image": np.asarray(im, dtype=np.float32)})[0]
@@ -210,6 +210,36 @@ def select(pid, x, y, w, h, data=None):
     buf = io.BytesIO()
     out.save(buf, "PNG")
     return buf.getvalue()
+
+
+def opened(data):
+    """The picture -> (RGB, its own transparency or None). A picture that is already without a background
+    (PNG/WebP with see-through parts) keeps it. Under the see-through parts such files hide junk colours
+    (WebP: dark squares), which the nets would see: they are painted over with the colours of the nearest edge."""
+    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+    if "A" not in im.getbands() and not (im.mode == "P" and "transparency" in im.info):
+        return im.convert("RGB"), None
+    im = im.convert("RGBA")
+    a = np.asarray(im.getchannel("A"))
+    if a.min() == 255:
+        return im.convert("RGB"), None
+    w = a.astype(np.float32)[..., None] / 255
+    c = np.asarray(im.convert("RGB"), np.float32) * w
+    levels = [(c, w)]  # smaller and smaller copies, colour weighted by how seen it is; then filled back from the small ones
+    while min(levels[-1][1].shape[:2]) > 1:
+        c, w = levels[-1]
+        h2, w2 = (c.shape[0] + 1) // 2, (c.shape[1] + 1) // 2
+        sm = lambda x: np.asarray(Image.fromarray(x[..., 0]).resize((w2, h2), Image.BOX))[..., None] if x.shape[2] == 1 \
+            else np.dstack([np.asarray(Image.fromarray(x[..., k]).resize((w2, h2), Image.BOX)) for k in range(3)])
+        levels.append((sm(c), sm(w)))
+    c, w = levels[-1]
+    fill = c / np.maximum(w, 1e-6)
+    for c, w in reversed(levels[:-1]):
+        up = np.dstack([np.asarray(Image.fromarray(fill[..., k]).resize((c.shape[1], c.shape[0]), Image.BILINEAR)) for k in range(3)])
+        fill = c / np.maximum(w, 1e-6) * np.minimum(w * 4, 1) + up * (1 - np.minimum(w * 4, 1))
+    # what is seen stays exactly as it was
+    rgb = np.where(a[..., None] > 0, np.asarray(im.convert("RGB"), np.float32), fill)
+    return Image.fromarray(np.clip(rgb.round(), 0, 255).astype(np.uint8)), Image.fromarray(a)
 
 
 def bg_mask(im):
@@ -290,9 +320,12 @@ def clean_alpha(a, near=3, keep=0.002, weak=16):
 
 def mask_png(data):
     """«Убрать фон» ticked: the mask at once, for the preview and the brush (at most 2048 px on the long side)."""
-    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
-    with bglock:
-        m = bg_mask(im)
+    im, own = opened(data)
+    if own is not None:  # already without a background: its own edge, not the net's guess
+        m = own
+    else:
+        with bglock:
+            m = bg_mask(im)
     m = Image.fromarray(clean_alpha(np.asarray(m)))  # the preview without the dust too
     m.thumbnail((2048, 2048), Image.LANCZOS)
     buf = io.BytesIO()
@@ -302,10 +335,12 @@ def mask_png(data):
 
 def improve(data, name, kind, scale, job=None, nobg=False, mask=None, soft=0):
     """mask: the mask as the person fixed it (a file in TMP); none: the net makes it here. soft: edges blurred (px of a 2048 picture)."""
-    im = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    im, own = opened(data)
     w, h = im.size
     if mask:
         mask = Image.open(mask).convert("L").resize(im.size, Image.LANCZOS)
+    elif own is not None:  # already without a background: it stays so
+        mask = own
     elif nobg:  # the mask is made from the whole picture, then made as big as the result
         with bglock:
             mask = bg_mask(im)

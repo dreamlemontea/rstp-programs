@@ -1,7 +1,7 @@
 {
- "version": "1.0.6",
- "tag": "v1.0.6",
- "notes": "Улучшалка: чистка остатков после удаления фона, режим «Не увеличивать» (только убрать фон)",
+ "version": "1.0.7",
+ "tag": "v1.0.7",
+ "notes": "Исправлены квадратики по краю у картинок без фона; «Не увеличивать» теперь ножницы",
  "pip": [
   {
    "import": "PIL",
@@ -29,7 +29,7 @@
   }
  ],
  "files": {
-  "Скачивалка/changes.json": "d5dc9231d825314864b45d45ba48f3219fa8bd2492de2b0cc74343cd438d47b5",
+  "Скачивалка/changes.json": "9a1a00d30721e85431ce4c6df8853742c37b51e570c3cecff070e182a8d74b52",
   "Скачивалка/index.html": "eee2c52564ed618e31b8d28bc712e9c39a5fa6fb584b0b14d3d9802a3c16f474",
   "Скачивалка/server.py": "ae723fdb2bb2697d265a0859e3b8122bd9fe7ee549bccf4f561a91cfd353af90",
   "Скачивалка/updater.py": "0996ef3211318808a74c8a29602994df9c32d1612c6a85467d8d740297050649",
@@ -38,9 +38,9 @@
   "Скачивалка/значок/icon.ico": "560e1a96c86e2d8ed3244ce3c6288e4a58b193fff7633e46420065f75721431b",
   "Скачивалка/значок/rstp-logo-dark.png": "b9f8de5d4279c6effb0098f945d1377d72546b49c3f6f66495542527336a5b76",
   "Скачивалка/значок/rstp-logo.png": "d6bf2eb71843b06bd52787793a4380ef41a8659bae2dba79a674dae7cb7e7693",
-  "Улучшалка/changes.json": "d5dc9231d825314864b45d45ba48f3219fa8bd2492de2b0cc74343cd438d47b5",
-  "Улучшалка/index.html": "4edb34ac0909a3a7bd9509dead4533635376fd9e8fc00120541ab60f32449089",
-  "Улучшалка/server.py": "3d3fcdb0a17a324307ff4fa3c855576d5c019f02efca9327769a8dee153a8215",
+  "Улучшалка/changes.json": "9a1a00d30721e85431ce4c6df8853742c37b51e570c3cecff070e182a8d74b52",
+  "Улучшалка/index.html": "ed6bbc6a31cf5fc028c431463f99e553824d1fef59de89682bd28fd7a120fd23",
+  "Улучшалка/server.py": "6f2e7f02eb132e27571622dfae949aa34249f42d95ab84ddec68f2ebd5949da4",
   "Улучшалка/updater.py": "0996ef3211318808a74c8a29602994df9c32d1612c6a85467d8d740297050649",
   "Улучшалка/значок/icon-256.png": "446bcd4c6e4fcaa851538e199d7916d3722b9c24b4f6753f434cace13f8d314e",
   "Улучшалка/значок/icon.icns": "e6dcb0b9ec99649df508a693fc3e3fae464ce16754834bb3f3aa471d18de9d55",
